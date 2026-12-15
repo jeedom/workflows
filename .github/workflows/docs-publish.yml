@@ -165,6 +165,8 @@ jobs:
               exit 0
             fi
             if (( attempt == 5 )); then exit 1; fi
+            # Random, growing delay so simultaneous publishers do not retry in lockstep.
+            sleep $(( RANDOM % (attempt * 5) + 1 ))
             git fetch --no-tags origin "refs/heads/$DOCS_BRANCH"
             if git merge-base --is-ancestor FETCH_HEAD HEAD; then
               echo "::error::Push failed without a concurrent update"
