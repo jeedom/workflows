@@ -144,6 +144,8 @@ jobs:
 
       - name: Commit and push if changed
         shell: bash
+        env:
+          DOCS_BRANCH: ${{ inputs.docs_repo_branch }}
         run: |
           set -euo pipefail
           cd documentations
@@ -157,4 +159,16 @@ jobs:
           fi
 
           git commit -m "docs: sync ${{ github.repository }} (${{ steps.target.outputs.path }})"
-          git push origin "${{ inputs.docs_repo_branch }}"
+          # Different plugin repositories can publish to the same branch at once.
+          for attempt in 1 2 3 4 5; do
+            if git push origin "HEAD:refs/heads/$DOCS_BRANCH"; then
+              exit 0
+            fi
+            if (( attempt == 5 )); then exit 1; fi
+            git fetch --no-tags origin "refs/heads/$DOCS_BRANCH"
+            if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+              echo "::error::Push failed without a concurrent update"
+              exit 1
+            fi
+            git rebase FETCH_HEAD
+          done
