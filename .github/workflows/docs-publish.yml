@@ -144,6 +144,9 @@ jobs:
 
       - name: Commit and push if changed
         shell: bash
+        env:
+          DOCS_BRANCH: ${{ inputs.docs_repo_branch }}
+          DOCS_PATH: ${{ steps.target.outputs.path }}
         run: |
           set -euo pipefail
           cd documentations
@@ -156,5 +159,27 @@ jobs:
             exit 0
           fi
 
-          git commit -m "docs: sync ${{ github.repository }} (${{ steps.target.outputs.path }})"
-          git push origin "${{ inputs.docs_repo_branch }}"
+          git commit -m "docs: sync ${{ github.repository }} ($DOCS_PATH)"
+          ref="refs/heads/${DOCS_BRANCH#refs/heads/}"
+          paths=("$DOCS_PATH")
+          if [[ $DOCS_PATH == plugins/* ]]; then
+            # Include old categories, but allow a simultaneous beta in the current one.
+            paths=(":(glob)plugins/*/${DOCS_PATH#plugins/*/}/**" ":(exclude)$DOCS_PATH/beta")
+          fi
+
+          for attempt in {1..10}; do
+            git push origin "HEAD:$ref" && exit 0
+            (( attempt < 10 )) || exit 1
+            # Stagger simultaneous publishers across tenths of a second.
+            sleep "$(( RANDOM % (attempt * 5) + 1 )).$(( RANDOM % 10 ))"
+            git fetch --no-tags origin "$ref"
+            if git merge-base --is-ancestor FETCH_HEAD HEAD || ! git merge-base --is-ancestor HEAD^ FETCH_HEAD; then
+              echo "::error::Push failed without a fast-forward of $ref"
+              exit 1
+            fi
+            if ! git diff --quiet HEAD^ FETCH_HEAD -- "${paths[@]}"; then
+              echo "::error::Concurrent documentation change for $DOCS_PATH"
+              exit 1
+            fi
+            git rebase --onto FETCH_HEAD HEAD^
+          done
