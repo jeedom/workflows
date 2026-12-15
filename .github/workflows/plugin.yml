@@ -18,3 +18,19 @@ jobs:
     uses: jeedom/workflows/.github/workflows/lint_Php80.yml@main
   php82:
     uses: jeedom/workflows/.github/workflows/lint_Php82.yml@main
+  php84:
+    uses: jeedom/workflows/.github/workflows/lint_Php84.yml@main
+
+  validate-php:
+    name: Validation PHP
+    needs: [php74, php80, php82, php84]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check PHP lint results
+        env:
+          PHP_CHECKS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$PHP_CHECKS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$PHP_CHECKS" > /dev/null
