@@ -18,3 +18,5 @@ jobs:
     uses: jeedom/workflows/.github/workflows/lint_Php80.yml@main
   php82:
     uses: jeedom/workflows/.github/workflows/lint_Php82.yml@main
+  php84:
+    uses: jeedom/workflows/.github/workflows/lint_Php84.yml@main
